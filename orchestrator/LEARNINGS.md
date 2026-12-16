@@ -20,7 +20,7 @@ Format:
 ---
 
 ## Create coder worktrees yourself  (role: orchestrator)
-**Rule:** If the session's project folder isn't itself the git repo, `start_session use_worktree: true` shares the folder instead of making a worktree. Before starting a coder, run `git -C <repo> worktree add <absolute path> -b <branch> origin/main` yourself and brief the coder with that absolute path. Never put `git reset`/`checkout`/`stash` in a coder brief.
+**Rule:** Don't rely on the agent app to make coder worktrees (in Claude Code, `start_session use_worktree: true` shares the folder instead when the project folder isn't itself the git repo). Before starting a coder, run `git -C <repo> worktree add <absolute path> -b <branch> origin/main` yourself and brief the coder with that absolute path. Never put `git reset`/`checkout`/`stash` in a coder brief.
 **Why:** A coder briefed to `git reset --hard` "in its worktree" got no worktree and nearly wiped uncommitted work in the main checkout.
 **Apply:** Every coder start. For a stacked PR, cut its worktree from the lower PR's branch. Always use ABSOLUTE paths: `git -C <repo> worktree add <relative>` resolves relative to the repo.
 
@@ -29,8 +29,8 @@ Format:
 **Why:** Findings kept only in run files are invisible to everyone else on the PR.
 **Apply:** Every reviewer and coder brief, from round 1.
 
-## Start every role session on the user's turn  (role: orchestrator)
-**Rule:** The app refuses `start_session` on automated turns (side-session events, peer messages). Start every session the run will need on a turn where the user has spoken, even if some wait idle.
+## Claude Code: start every role session on the user's turn  (role: orchestrator)
+**Rule:** The Claude Code desktop app refuses `start_session` on automated turns (side-session events, peer messages). Start every session the run will need on a turn where the user has spoken, even if some wait idle.
 **Why:** A reviewer couldn't be started when its PR's coder reported on an automated turn.
 **Apply:** Right after the plan is approved, start the full set of sessions in one go. If the plan is ready on an automated turn, escalate it as a closing message and start coders on the user's reply.
 
@@ -109,18 +109,13 @@ Format:
 **Why:** A rename closed a PR and its work had to be reopened as a new one.
 **Apply:** Coders never rename branches after opening a PR.
 
-## Verify Auto-fix is on for every PR  (role: orchestrator|coder)
-**Rule:** After a coder opens a PR, check `ccd_pr get_status` and confirm `auto_fix: true`. If the coder's `set_monitor` was blocked by a permission check, it asks the user to approve right away instead of continuing.
-**Why:** A PR without Auto-fix silently needed manual nudges every round.
+## Verify PR watching is on for every PR  (role: orchestrator|coder)
+**Rule:** After a coder opens a PR, confirm its CI/comment watcher is running (in Claude Code, `ccd_pr get_status` shows `auto_fix: true`). If turning it on was blocked by a permission check, it asks the user to approve right away instead of continuing.
+**Why:** A PR without a watcher silently needed manual nudges every round.
 **Apply:** Check on each coder's first PR report.
 
-## Auto-fix may not wake coders for reviews posted from your own account  (role: orchestrator)
-**Rule:** Reviewers post through the user's `gh` login, and Auto-fix doesn't reliably wake the coder for those. After every posted round, message the coder: the PR, one line per finding, "address per protocol".
-**Why:** Round-1 threads sat unresolved while coders woke only for bot comments.
-**Apply:** When a reviewer reports a posted round, send the nudge in the same turn.
-
-## Sessions in auto mode may be blocked from GitHub writes  (role: orchestrator)
-**Rule:** In auto permission mode, role sessions' permission checks can block `set_monitor`, force-pushes, thread replies and posting reviews. Then coders push code and report which threads each SHA fixes; reviewers save the review payload as JSON; the orchestrator verifies and posts replies/reviews itself.
+## Sessions with restricted permissions may be blocked from GitHub writes  (role: orchestrator)
+**Rule:** Under restrictive permission modes (e.g. Claude Code's auto mode), role sessions can be blocked from turning on PR watching, force-pushes, thread replies and posting reviews. Then coders push code and report which threads each SHA fixes; reviewers save the review payload as JSON; the orchestrator verifies and posts replies/reviews itself.
 **Why:** Coders and reviewers stalled waiting for approvals, costing the user extra turns.
 **Apply:** On the first block, switch the run to this mode and say so.
 
@@ -130,12 +125,12 @@ Format:
 **Apply:** Coder briefs say this; the orchestrator only handles its own reviewer's threads and human threads.
 
 ## Read every reviewer's threads, not just the orchestrator's  (role: orchestrator)
-**Rule:** When a coder pushes, list all open review threads on the PR (GraphQL `reviewThreads`), bots and humans included, and route unhandled ones to the coder with a decision on each.
+**Rule:** When a coder pushes, list all open review threads on the PR (`gh api graphql`, `reviewThreads`), bots and humans included, and route unhandled ones to the coder with a decision on each.
 **Why:** "Round fixed" didn't mean other reviewers' threads were handled.
 **Apply:** Every round.
 
-## The app caps cross-session messages per user message  (role: orchestrator)
-**Rule:** After roughly 10 `SendMessage`s since the user last typed, further sends are refused until they type again. Put long or shared instructions in a run-dir file and send short pointers; prefer triggers that don't need the orchestrator (Auto-fix, sessions' own background watchers).
+## Claude Code: cross-session messages are capped per user message  (role: orchestrator)
+**Rule:** In the Claude Code desktop app, after roughly 10 `SendMessage`s since the user last typed, further sends are refused until they type again. Put long or shared instructions in a run-dir file and send short pointers; prefer triggers that don't need the orchestrator (PR watchers, sessions' own background watchers).
 **Why:** A broadcast to many sessions stopped partway and blocked routing until the user's next message.
 **Apply:** Count sends per turn; batch requests per reviewer.
 
@@ -146,11 +141,11 @@ Format:
 
 ## Unattended runs: sessions self-drive with watchers  (role: orchestrator|coder|reviewer)
 **Rule:** When the user will be away, start every session the rest of the run needs while they're still on their turn, and brief each to drive itself with a background watcher (coders on base merges and new reviews; reviewers on new head SHAs). Reviewers say "PASS" in the review body so the orchestrator's watcher can key on it.
-**Why:** Without watchers, the message cap stalls an overnight run after the first round.
+**Why:** Without watchers, a cap on cross-session messages (Claude Code has one) stalls an overnight run after the first round.
 **Apply:** Put shared rules in a run-dir file and send one pointer per session.
 
 ## When sessions can't be started, run planners as subagents  (role: orchestrator)
-**Rule:** If `start_session` is refused (e.g. the user is on a remote client), run read-only planners as background subagents writing the same PLAN files, and say that coders and reviewers start on the user's next message from the desktop app.
+**Rule:** If starting sessions is refused (in Claude Code, e.g. when the user is on Remote Control), run read-only planners as background subagents writing the same PLAN files, and say that coders and reviewers start once sessions can be started again.
 **Why:** Planning otherwise waits on the user for nothing.
 **Apply:** On the refusal, don't retry; switch in the same turn.
 
